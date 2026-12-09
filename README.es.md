@@ -2,7 +2,7 @@
 
 [English](README.md) · **Español**
 
-Aplicación **RAG (Retrieval-Augmented Generation)** de extremo a extremo: sube PDF, Word, presentaciones o audio y pregunta en lenguaje natural. Las respuestas se construyen con el contenido de tus documentos y vuelven **con las páginas de donde salieron**.
+**Sube PDF, Word, presentaciones o audio y pregunta en lenguaje natural; las respuestas se construyen con tus documentos y vuelven con el archivo y la página de donde salieron.** Una aplicación **RAG (Retrieval-Augmented Generation)** full-stack de referencia, para desarrolladores que quieren ver un pipeline completo y probado de punta a punta. También funciona sin conexión y sin claves de API, con un backend local.
 
 [![CI](https://github.com/Giocrisrai/chatpdfgio/actions/workflows/ci.yml/badge.svg)](https://github.com/Giocrisrai/chatpdfgio/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3670A0?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -12,9 +12,36 @@ Aplicación **RAG (Retrieval-Augmented Generation)** de extremo a extremo: sube 
 [![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE.md)
 
-**[▶ Demo en vivo](https://giocrisrai.github.io/chatpdfgio/)** — la mitad de recuperación del pipeline, corriendo entera en tu navegador.
+**[▶ Prueba la demo en vivo](https://giocrisrai.github.io/chatpdfgio/)** — la mitad de recuperación del pipeline, corriendo entera en tu navegador: nada que instalar, sin claves, y tu archivo no sale de tu dispositivo.
 
-![Demo: se indexa un documento y una pregunta recupera los fragmentos más cercanos con su similitud](docs/demo.gif)
+[![Demo: se indexa un documento y una pregunta recupera los fragmentos más cercanos con su similitud](docs/demo.gif)](https://giocrisrai.github.io/chatpdfgio/)
+
+## Inicio rápido (sin claves de API)
+
+```bash
+git clone https://github.com/Giocrisrai/chatpdfgio.git && cd chatpdfgio/api
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+uvicorn main:app --reload     # sin claves -> backend local; documentación interactiva en http://localhost:8000/docs
+```
+
+Luego, desde otra terminal:
+
+```bash
+curl -X POST localhost:8000/multipleupload/ -F "files=@contrato.pdf"
+curl -X POST --get localhost:8000/chat/ --data-urlencode "query=¿Cuál es la multa por atraso?"
+```
+
+Exporta `OPENAI_API_KEY` y `PINECONE_API_KEY` antes de iniciar el servidor para pasar al backend en la nube (ver [Configuración](#configuración)).
+
+**Con Docker** (la API más el cliente Streamlit), desde la raíz del repositorio:
+
+```bash
+cp .env.example .env          # déjalo vacío para usar el backend local
+docker compose up --build
+```
+
+- API y documentación interactiva: http://localhost:8000/docs
+- Cliente Streamlit: http://localhost:8501 (el inicio de sesión necesita credenciales de Firebase)
 
 ---
 
@@ -50,33 +77,6 @@ Al modelo se le indica responder **solo** con los pasajes recuperados y tratarlo
 | Necesita | Nada | `OPENAI_API_KEY` y `PINECONE_API_KEY` |
 
 El backend local es léxico, no semántico, y no genera texto. Sirve para ejecutar, mostrar y probar el pipeline; el backend de nube es el real.
-
-## Inicio rápido
-
-### Docker
-
-```bash
-git clone https://github.com/Giocrisrai/chatpdfgio.git && cd chatpdfgio
-cp .env.example .env          # déjalo vacío para usar el backend local
-docker compose up --build
-```
-
-- API y documentación interactiva: http://localhost:8000/docs
-- Cliente Streamlit: http://localhost:8501 (el inicio de sesión necesita credenciales de Firebase)
-
-### Solo la API
-
-```bash
-cd api
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-uvicorn main:app --reload
-```
-
-```bash
-curl -X POST localhost:8000/multipleupload/ -F "files=@contrato.pdf"
-curl -X POST --get localhost:8000/chat/ --data-urlencode "query=¿Cuál es la multa por atraso?"
-```
 
 ## API
 

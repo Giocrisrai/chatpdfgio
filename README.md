@@ -2,7 +2,7 @@
 
 **English** · [Español](README.es.md)
 
-An end-to-end **RAG (Retrieval-Augmented Generation)** application: upload PDFs, Word files, slides or audio and ask questions in natural language. Answers are built from the content of your documents and come back **with the pages they were taken from**.
+**Upload PDFs, Word files, slides or audio and ask questions in natural language; answers are built from your documents and come back with the file and page they were taken from.** A full-stack **RAG (Retrieval-Augmented Generation)** reference app for developers who want to see a complete, tested pipeline end to end. It also runs offline, with no API keys, on a local backend.
 
 [![CI](https://github.com/Giocrisrai/chatpdfgio/actions/workflows/ci.yml/badge.svg)](https://github.com/Giocrisrai/chatpdfgio/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3670A0?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
@@ -12,9 +12,36 @@ An end-to-end **RAG (Retrieval-Augmented Generation)** application: upload PDFs,
 [![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE.md)
 
-**[▶ Live demo](https://giocrisrai.github.io/chatpdfgio/)** — the retrieval half of the pipeline, running entirely in your browser.
+**[▶ Try the live demo](https://giocrisrai.github.io/chatpdfgio/)** — the retrieval half of the pipeline, running entirely in your browser: nothing to install, no keys, and your file never leaves your device.
 
-![Demo: a document is indexed and a question retrieves the closest passages with their similarity](docs/demo.gif)
+[![Demo: a document is indexed and a question retrieves the closest passages with their similarity](docs/demo.gif)](https://giocrisrai.github.io/chatpdfgio/)
+
+## Quick start (no API keys needed)
+
+```bash
+git clone https://github.com/Giocrisrai/chatpdfgio.git && cd chatpdfgio/api
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+uvicorn main:app --reload     # no keys -> local backend; interactive docs at http://localhost:8000/docs
+```
+
+Then, from another terminal:
+
+```bash
+curl -X POST localhost:8000/multipleupload/ -F "files=@contract.pdf"
+curl -X POST --get localhost:8000/chat/ --data-urlencode "query=What is the late payment penalty?"
+```
+
+Export `OPENAI_API_KEY` and `PINECONE_API_KEY` before starting the server to switch to the cloud backend (see [Configuration](#configuration)).
+
+**With Docker** (API plus the Streamlit client), from the repository root:
+
+```bash
+cp .env.example .env          # leave it empty to use the local backend
+docker compose up --build
+```
+
+- API and interactive docs: http://localhost:8000/docs
+- Streamlit client: http://localhost:8501 (sign-in needs Firebase credentials)
 
 ---
 
@@ -50,33 +77,6 @@ The model is told to answer **only** from the retrieved passages, and to treat t
 | Needs | Nothing | `OPENAI_API_KEY` and `PINECONE_API_KEY` |
 
 The local backend is lexical, not semantic, and does not generate text. It exists to run, demo and test the pipeline; the cloud backend is the real thing.
-
-## Quick start
-
-### Docker
-
-```bash
-git clone https://github.com/Giocrisrai/chatpdfgio.git && cd chatpdfgio
-cp .env.example .env          # leave it empty to use the local backend
-docker compose up --build
-```
-
-- API and interactive docs: http://localhost:8000/docs
-- Streamlit client: http://localhost:8501 (sign-in needs Firebase credentials)
-
-### API only
-
-```bash
-cd api
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-uvicorn main:app --reload
-```
-
-```bash
-curl -X POST localhost:8000/multipleupload/ -F "files=@contract.pdf"
-curl -X POST --get localhost:8000/chat/ --data-urlencode "query=What is the late payment penalty?"
-```
 
 ## API
 
