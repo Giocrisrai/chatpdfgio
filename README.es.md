@@ -14,7 +14,7 @@
 
 **[▶ Prueba la demo en vivo](https://giocrisrai.github.io/chatpdfgio/)** — la mitad de recuperación del pipeline, corriendo entera en tu navegador: nada que instalar, sin claves, y tu archivo no sale de tu dispositivo.
 
-[![Demo: se indexa un documento y una pregunta recupera los fragmentos más cercanos con su similitud](docs/demo.gif)](https://giocrisrai.github.io/chatpdfgio/)
+[![Demo: se indexa un documento y una pregunta recupera los fragmentos más cercanos con su similitud](docs/demo.webp)](https://giocrisrai.github.io/chatpdfgio/)
 
 ## Inicio rápido (sin claves de API)
 

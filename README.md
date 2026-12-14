@@ -14,7 +14,7 @@
 
 **[▶ Try the live demo](https://giocrisrai.github.io/chatpdfgio/)** — the retrieval half of the pipeline, running entirely in your browser: nothing to install, no keys, and your file never leaves your device.
 
-[![Demo: a document is indexed and a question retrieves the closest passages with their similarity](docs/demo.gif)](https://giocrisrai.github.io/chatpdfgio/)
+[![Demo: a document is indexed and a question retrieves the closest passages with their similarity](docs/demo.webp)](https://giocrisrai.github.io/chatpdfgio/)
 
 ## Quick start (no API keys needed)
 
