@@ -191,3 +191,5 @@ secrets/
 
 # Uploaded documents kept by the local backend
 data/
+demo/explainer.*
+video.log

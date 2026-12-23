@@ -15,7 +15,11 @@ permissions:
 
 jobs:
   api:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
       run:
         working-directory: api
@@ -55,3 +59,8 @@ jobs:
           docker run -d --name api -p 8000:8000 chatpdfgio-api
           for i in $(seq 1 30); do curl -fs http://localhost:8000/health && break; sleep 1; done
           curl -fs http://localhost:8000/health
+      - name: Build the client image and check that it starts
+        run: |
+          docker build -t chatpdfgio-web ./streamlit_app
+          docker run -d --name web -p 8501:8501 chatpdfgio-web
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors localhost:8501/_stcore/health

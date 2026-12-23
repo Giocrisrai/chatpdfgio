@@ -1,0 +1,124 @@
+{
+  "serve": "demo",
+  "scenes": [
+    {
+      "kind": "title",
+      "seconds": 5,
+      "title": "ChatPDFGio",
+      "lead": "Ask questions about your documents and see the file and page behind every answer."
+    },
+    {
+      "seconds": 10,
+      "title": "How it works",
+      "flow": [
+        [
+          "Document",
+          "PDF, Word, slides, text or audio, split page by page"
+        ],
+        [
+          "Embeddings",
+          "Each passage becomes a vector that captures its meaning"
+        ],
+        [
+          "Search",
+          "Your question finds the closest passages"
+        ],
+        [
+          "Answer",
+          "The model answers only from them and lists its sources"
+        ]
+      ],
+      "caption": "This pattern is called RAG: retrieval-augmented generation."
+    },
+    {
+      "seconds": 8,
+      "title": "Try it in the browser: index a document",
+      "capture": [
+        [
+          "click",
+          "#sample"
+        ],
+        [
+          "wait",
+          "text=Ask a question below."
+        ],
+        [
+          "top",
+          "#drop"
+        ]
+      ]
+    },
+    {
+      "seconds": 10,
+      "title": "Ask in plain English and get the closest passages",
+      "capture": [
+        [
+          "fill",
+          "#q",
+          "Can a PDF attack the model?"
+        ],
+        [
+          "click",
+          "#ask"
+        ],
+        [
+          "wait",
+          ".hit"
+        ],
+        [
+          "top",
+          "#q",
+          70
+        ]
+      ]
+    },
+    {
+      "seconds": 17,
+      "title": "Or run the API: no accounts, no keys",
+      "terminal": [
+        {
+          "cmd": "docker compose up --build -d",
+          "skip_run": true
+        },
+        {
+          "cmd": "curl -s -F \"files=@video/agreement.md\" localhost:8000/multipleupload/",
+          "expect": "\"status\":\"Success\""
+        },
+        {
+          "cmd": "curl -s localhost:8000/chat/ --json '{\"query\": \"What is the late payment penalty?\"}' | jq .sources",
+          "expect": "agreement.md"
+        }
+      ],
+      "caption": "Without keys it searches locally and returns passages. With OpenAI and Pinecone keys, a model writes the answer."
+    },
+    {
+      "seconds": 11,
+      "title": "Documents are untrusted input",
+      "rows": [
+        [
+          "Fenced",
+          "Passages go between tags a document cannot forge"
+        ],
+        [
+          "Cleaned",
+          "Invisible characters that could hide instructions are removed"
+        ],
+        [
+          "Contained",
+          "Links and images written by the model are never rendered"
+        ],
+        [
+          "Limited",
+          "File size, page count and number of files have a cap"
+        ]
+      ],
+      "caption": "No single measure stops prompt injection, so there are several."
+    },
+    {
+      "kind": "title",
+      "seconds": 6,
+      "title": "Try the demo",
+      "lead": "giocrisrai.github.io/chatpdfgio\nOpen source, MIT · Giocrisrai Godoy, AI Engineer"
+    }
+  ]
+}
