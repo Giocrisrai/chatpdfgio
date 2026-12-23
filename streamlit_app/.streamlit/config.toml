@@ -1,0 +1,6 @@
+[server]
+# Same limit as MAX_UPLOAD_MB in the API.
+maxUploadSize = 25
+
+[client]
+toolbarMode = "minimal"

@@ -2,7 +2,7 @@ services:
   api:
     build: ./api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000" # this machine only; put a proxy with TLS in front to publish it
     environment:
       # Without keys the API runs on the local backend (no accounts needed).
       RAG_BACKEND: ${RAG_BACKEND:-}
@@ -17,6 +17,7 @@ services:
       AWS_REGION: ${AWS_REGION:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      API_KEY: ${API_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8501}
     volumes:
       - documents:/app/data
@@ -24,9 +25,13 @@ services:
   frontend:
     build: ./streamlit_app
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     environment:
-      API_URL: ${API_URL:-http://api:8000}
+      API_URL: http://api:8000
+      API_KEY: ${API_KEY:-}
+      FIREBASE_API_KEY: ${FIREBASE_API_KEY:-}
+      AUTH_DISABLED: ${AUTH_DISABLED:-false}
+      LOGO_URL: ${LOGO_URL:-}
     depends_on:
       - api
 

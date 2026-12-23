@@ -25,7 +25,7 @@ def test_upload_then_chat_returns_a_grounded_answer_with_sources(client, pdf_fac
     ]
     assert client.get("/check-documents/").json()["message"] == "Documents loaded."
 
-    chat = client.post("/chat/", params={"query": "When is the invoice due?"})
+    chat = client.post("/chat/", json={"query": "When is the invoice due?"})
     assert chat.status_code == 200
     body = chat.json()
     assert "thirty days" in body["response"]
@@ -77,3 +77,58 @@ def test_oversized_uploads_are_rejected(settings):
     with TestClient(create_app(replace(settings, max_upload_mb=0))) as small:
         result = small.post("/upload/", files={"file": ("a.txt", b"hello", "text/plain")}).json()
     assert result["status"] == "Failed" and "larger than" in result["message"]
+
+
+def _client(settings, **changes):
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from main import create_app
+
+    return TestClient(create_app(replace(settings, **changes)))
+
+
+def test_the_api_key_protects_everything_but_health(settings):
+    with _client(settings, api_key="s3cret") as api:
+        assert api.get("/health").status_code == 200
+        assert api.get("/check-documents/").status_code == 401
+        assert api.post("/chat/", json={"query": "hi"}).status_code == 401
+        assert api.post("/upload/", files={"file": ("a.txt", b"x")}).status_code == 401
+        assert api.post("/multipleupload/", files=[("files", ("a.txt", b"x"))]).status_code == 401
+        wrong, right = {"X-API-Key": "nope"}, {"X-API-Key": "s3cret"}
+        assert api.get("/check-documents/", headers=wrong).status_code == 401
+        assert api.post("/chat/", json={"query": "hi"}, headers=right).status_code == 200
+
+
+def test_too_many_files_are_rejected(settings):
+    with _client(settings, max_files=1) as api:
+        files = [("files", (f"{n}.txt", b"hello")) for n in range(2)]
+        assert api.post("/multipleupload/", files=files).status_code == 413
+
+
+def test_uploads_do_not_block_other_requests(settings):
+    import threading
+    import time
+
+    class Slow:
+        def ingest(self, name, data):
+            started.set()
+            time.sleep(1.0)
+            raise ValueError("done")
+
+    from fastapi.testclient import TestClient
+
+    from main import create_app
+
+    started = threading.Event()
+    with TestClient(create_app(settings, service=Slow())) as api:
+        job = threading.Thread(
+            target=api.post, args=("/upload/",), kwargs={"files": {"file": b"x"}}
+        )
+        job.start()
+        assert started.wait(5)
+        before = time.perf_counter()
+        assert api.get("/health").status_code == 200
+        assert time.perf_counter() - before < 0.6
+        job.join()

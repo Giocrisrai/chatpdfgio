@@ -1,5 +1,4 @@
 # Direct dependencies of the Streamlit client.
 streamlit>=1.40,<2
 requests>=2.32,<3
-firebase-admin>=6.5,<8
 python-dotenv>=1.0,<2

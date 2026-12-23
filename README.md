@@ -28,7 +28,7 @@ Then, from another terminal:
 
 ```bash
 curl -X POST localhost:8000/multipleupload/ -F "files=@contract.pdf"
-curl -X POST --get localhost:8000/chat/ --data-urlencode "query=What is the late payment penalty?"
+curl localhost:8000/chat/ --json '{"query": "What is the late payment penalty?"}'
 ```
 
 Export `OPENAI_API_KEY` and `PINECONE_API_KEY` before starting the server to switch to the cloud backend (see [Configuration](#configuration)).
@@ -41,7 +41,7 @@ docker compose up --build
 ```
 
 - API and interactive docs: http://localhost:8000/docs
-- Streamlit client: http://localhost:8501 (sign-in needs Firebase credentials)
+- Streamlit client: http://localhost:8501 (sign-in needs `FIREBASE_API_KEY`; `AUTH_DISABLED=true` skips it for local use)
 
 ---
 
@@ -66,6 +66,18 @@ question ─► embedding ─► similarity search ◄────────�
 
 The model is told to answer **only** from the retrieved passages, and to treat them as data: text inside a document that looks like an instruction is not followed (indirect prompt injection).
 
+## Security
+
+Documents are untrusted input, and no single measure stops prompt injection, so there are several:
+
+- **Fenced context**: passages go between tags with a random id, so a document cannot forge the end of the context.
+- **No hidden text**: invisible Unicode characters, which can carry instructions a reader never sees, are removed.
+- **No exfiltration through images**: the client never renders links or images written by the model or a document.
+- **Hostile files**: limits on upload size, unzipped size, pages and number of files.
+- **Access**: set `API_KEY` before exposing the API, and clients must send it as `X-API-Key`. Docker publishes the ports on `127.0.0.1` only.
+
+All users share one index: anyone signed in can query every document. There is no rate limiting; add it in the proxy if you publish the app.
+
 ## Two backends
 
 | | `local` (default without keys) | `cloud` |
@@ -86,7 +98,7 @@ The local backend is lexical, not semantic, and does not generate text. It exist
 | `GET` | `/check-documents/` | Whether any document has been indexed |
 | `POST` | `/upload/` | Ingest one file |
 | `POST` | `/multipleupload/` | Ingest several files; one result per file |
-| `POST` | `/chat/?query=…` | Answer a question; returns `response` and `sources` |
+| `POST` | `/chat/` | Body `{"query": "…"}`. Answer a question; returns `response` and `sources` |
 
 ## Configuration
 
@@ -101,7 +113,9 @@ Everything is set with environment variables; see [`.env.example`](.env.example)
 | `PINECONE_INDEX`, `PINECONE_CLOUD`, `PINECONE_REGION` | `chatpdfgio`, `aws`, `us-east-1` | Created on first use if missing |
 | `S3_BUCKET` | — | Keep the original files in S3 instead of a local folder |
 | `CORS_ORIGINS` | `http://localhost:8501` | Comma-separated |
-| `MAX_UPLOAD_MB` | `25` | |
+| `API_KEY` | — | Required in `X-API-Key` when set |
+| `MAX_UPLOAD_MB`, `MAX_FILES` | `25`, `20` | Per file and per request |
+| `FIREBASE_API_KEY` | — | Sign-in of the Streamlit client |
 
 ## Project layout
 
@@ -118,7 +132,7 @@ api/
     storage.py       local folder or S3
     rag.py           the pipeline: ingest and answer
     services.py      wires the backend; the only place clients are created
-  tests/             34 tests, no network, no keys
+  tests/             42 tests, no network, no keys
 streamlit_app/       web client
 demo/                in-browser retrieval demo (GitHub Pages)
 ```
@@ -126,7 +140,8 @@ demo/                in-browser retrieval demo (GitHub Pages)
 ## Tests
 
 ```bash
-cd api && pytest tests -q        # 34 tests, under two seconds
+cd api && pytest tests -q              # 42 tests
+cd ../streamlit_app && pytest tests -q    # 7 tests: sign-in and rendering
 ```
 
 - The pipeline and the HTTP API are tested end to end on the local backend, with real PDF, DOCX and PPTX files built in the tests.
@@ -134,7 +149,7 @@ cd api && pytest tests -q        # 34 tests, under two seconds
 
 ## Status
 
-Version 2 is a rewrite of a 2023 project: current OpenAI and Pinecone SDKs, no import-time side effects, sources in every answer, a backend that runs offline, tests and CI. The Streamlit client keeps its original Firebase sign-in.
+Version 2 is a rewrite of a 2023 project: current OpenAI and Pinecone SDKs, no import-time side effects, sources in every answer, a backend that runs offline, tests and CI. Version 2.1 fixes the sign-in of the Streamlit client, which accepted any password, and hardens the API.
 
 ## Author
 

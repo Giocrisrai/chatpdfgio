@@ -1,168 +1,128 @@
+"""Streamlit client: sign in, upload documents and ask questions about them."""
+
 import logging
-import streamlit as st
-import requests
-from app.file_upload import CONTENT_TYPES, send_files_to_api
-from app.chat import chat_widget
-from app.utils import initialize_session_state
-from app.authentication import initialize_firebase, login_user
 import os
+
+import streamlit as st
 from dotenv import load_dotenv
+
+from app.api_client import CONTENT_TYPES, ask, plain_brackets, upload
+from app.authentication import AuthUnavailable, auth_disabled, sign_in
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
+EXAMPLES = ("¿De qué trata el documento?", "¿Qué fechas o plazos menciona?")
 
 
-def display_description() -> None:
-    """Display the description and the 'Start' button on the UI."""
-    st.markdown(
-        "<div style='background: linear-gradient(to right, #a377db, #7da3d9); padding: 20px; border-radius: 10px;'>"
-        "<h2 style='color: white; font-size: 28px;'>¿Qué hace nuestro motor de búsqueda inteligente?</h2>"
-        "<div style='font-size: 20px; color: white;'>"
-        "Búsqueda eficiente: Encuentra lo que necesitas en segundos.<br>"
-        "Inteligencia Artificial: Respuestas precisas y naturales.<br>"
-        "Multilingüe: Busca en varios idiomas.<br>"
-        "</div>"
-        "<hr style='border-color: white;'>"
-        "<h3 style='color: white; font-size: 24px;'>¿Listo para empezar?</h3>"
-        "</div>",
-        unsafe_allow_html=True
-    )
+def show_sign_in() -> None:
+    st.subheader("Inicia sesión")
+    with st.form("sign_in"):
+        email = st.text_input("Correo", autocomplete="email")
+        password = st.text_input("Contraseña", type="password", autocomplete="current-password")
+        submitted = st.form_submit_button("Entrar", type="primary")
+    if not submitted:
+        return
+    try:
+        user = sign_in(email.strip(), password)
+    except AuthUnavailable as error:
+        logger.error("sign-in unavailable: %s", error)
+        st.error("El inicio de sesión no está disponible. Avisa a quien administra la aplicación.")
+        return
+    if user is None:
+        st.error("Correo o contraseña incorrectos.")
+        return
+    st.session_state.user = user
+    st.rerun()
 
 
-def handle_file_upload(api_url: str) -> None:
-    """
-    Handle the file upload and API interaction for file processing.
-
-    Parameters:
-    - api_url (str): The API URL for backend processing.
-
-    This function will:
-    - Display the file uploader widget.
-    - Send the files to the backend API for processing.
-    - Update the UI based on the API response.
-    """
-    if 'files_uploaded' not in st.session_state:
-        st.session_state.files_uploaded = False
-
-    # Show only if files have not been uploaded and sections should be shown
-    if not st.session_state.files_uploaded and st.session_state.show_sections:
-        st.markdown(
-            "<div style='background: linear-gradient(to right, #89a8cc, #a377db); padding: 20px; border-radius: 10px;'>"
-            "<h2 style='color: white; font-size: 28px;'>1. Sube tus archivos</h2>"
-            "</div>",
-            unsafe_allow_html=True
-        )
-
-        # Permitir múltiples tipos de archivo
-        uploaded_files = st.file_uploader(
-            "Sube tus archivos aquí",
-            type=list(CONTENT_TYPES),
-            accept_multiple_files=True
-        )
-
-        if uploaded_files:
-            with st.spinner('Procesando archivos...'):
-                files_to_send = []
-
-                # Preparar los archivos para enviar
-                for file in uploaded_files:
-                    file_extension = file.name.split(".")[-1].lower()
-                    content_type = CONTENT_TYPES.get(file_extension)
-                    if content_type is None:
-                        st.warning(
-                            f"Archivo no compatible: {file.name}. Se omitirá.")
-                        continue  # Omitir archivos no compatibles
-
-                    files_to_send.append(
-                        ("files", (file.name, file.read(), content_type)))
-
-                # Enviar los archivos a la API y mostrar el resultado de CADA uno:
-                # la API responde 200 aunque algun archivo no se haya podido leer.
-                results = send_files_to_api(files_to_send, api_url) if files_to_send else []
-                if results is None:
-                    st.error(
-                        "Error en la conexión con el servidor. Intente de nuevo más tarde.")
+def show_documents() -> None:
+    with st.sidebar:
+        st.header("Documentos")
+        with st.form("upload", clear_on_submit=True):
+            files = st.file_uploader(
+                "PDF, Word, PowerPoint, texto o audio",
+                type=list(CONTENT_TYPES),
+                accept_multiple_files=True,
+            )
+            submitted = st.form_submit_button("Procesar", type="primary")
+        if submitted and not files:
+            st.warning("Elige al menos un archivo.")
+        elif submitted:
+            with st.spinner("Procesando archivos…"):
+                results = upload([(file.name, file.getvalue()) for file in files], API_URL)
+            if results is None:
+                st.error("No se pudo conectar con el servidor. Inténtalo de nuevo.")
+            for result in results or []:
+                name = plain_brackets(result["filename"])
+                if result.get("status") == "Success":
+                    if name not in st.session_state.documents:
+                        st.session_state.documents.append(name)
                 else:
-                    for result in results:
-                        if result.get("status") == "Success":
-                            st.success(f"{result['filename']}: cargado y procesado.")
-                        else:
-                            st.error(f"{result['filename']}: {result.get('message', 'error')}")
-                    if any(result.get("status") == "Success" for result in results):
-                        st.session_state.files_uploaded = True
+                    st.error(f"{name}: {plain_brackets(result.get('message', 'error'))}")
+        for name in st.session_state.documents:
+            st.markdown(f"✅ {name}")
 
-def handle_chat(api_url: str) -> None:
-    """Handle user interaction for the chat widget."""
-    st.markdown(
-        "<div style='background: linear-gradient(to right, #967bb6, #89a8cc); padding: 20px; border-radius: 10px;'>"
-        "<h2 style='color: white; font-size: 28px;'>2. Interactúa con la búsqueda inteligente</h2>"
-        "</div>",
-        unsafe_allow_html=True
-    )
 
-    user_input = st.text_input("Haz una pregunta:")
+def show_message(message: dict) -> None:
+    with st.chat_message(message["role"]):
+        st.markdown(plain_brackets(message["text"]))
+        if message.get("sources"):
+            places = (f"{item['source']} ({item['location']})" for item in message["sources"])
+            st.caption("Fuentes: " + plain_brackets(" · ".join(places)))
 
-    if st.button('Enviar pregunta'):
-        if user_input:
-            with st.spinner('Procesando pregunta...'):
-                chat_widget(api_url, user_input)
+
+def show_chat() -> None:
+    for message in st.session_state.messages:
+        show_message(message)
+    question = st.chat_input("Pregunta sobre tus documentos", max_chars=2000)
+    if not st.session_state.messages:
+        if not st.session_state.documents:
+            st.info("Sube un documento en el panel lateral y luego haz tu pregunta.")
+        else:
+            for column, example in zip(st.columns(len(EXAMPLES)), EXAMPLES):
+                if column.button(example, use_container_width=True):
+                    question = example
+    if not question:
+        return
+    asked = {"role": "user", "text": question}
+    show_message(asked)
+    with st.spinner("Buscando en tus documentos…"):
+        body = ask(question, API_URL)
+    if body is None:
+        st.error("No se pudo obtener la respuesta. Inténtalo de nuevo.")
+        return
+    answer = {"role": "assistant", "text": body["response"], "sources": body.get("sources", [])}
+    st.session_state.messages += [asked, answer]
+    st.rerun()
 
 
 def main() -> None:
-    # Initialize session state variables
-    if 'authenticated' not in st.session_state:
-        st.session_state.authenticated = False  # Inicializar authenticated en False
-    if 'show_sections' not in st.session_state:
-        st.session_state.show_sections = False
-    if 'user_email' not in st.session_state:
-        st.session_state.user_email = None
+    st.set_page_config(page_title="ChatPDFGio", page_icon="📄")
+    st.session_state.setdefault("user", "local" if auth_disabled() else None)
+    st.session_state.setdefault("messages", [])
+    st.session_state.setdefault("documents", [])
 
-    # UI Elements
-    api_url = os.environ.get('API_URL')
-    logo_url = os.environ.get('LOGO_URL')
-    st.image(logo_url, width=700)
-    display_description()
+    logo = os.environ.get("LOGO_URL")
+    if logo:
+        st.image(logo, width=240)
+    st.title("ChatPDFGio")
+    st.caption("Pregunta a tus documentos y recibe respuestas con el archivo y la página de origen.")
 
-    # Placeholder for user info and Logout button
-    user_info_placeholder = st.sidebar.empty()
-
-    # Handle user authentication
-    if st.session_state.authenticated:
-        user_info_placeholder.write(
-            f"Logged in as: {st.session_state.user_email}")
-        if st.sidebar.button("Logout"):
-            st.session_state.authenticated = False
-            st.session_state.show_sections = False
-            st.session_state.user_email = None
-            user_info_placeholder.empty()
-            st.markdown('<meta http-equiv="refresh" content="0">',
-                        unsafe_allow_html=True)
-
-    if not st.session_state.authenticated:
-        st.sidebar.subheader("INGRESAR")
-        email = st.sidebar.text_input("Email")
-        password = st.sidebar.text_input("Password", type="password")
-
-        if st.sidebar.button("Log In"):
-            firebase_status = initialize_firebase()
-            if "successfully" in firebase_status.lower():
-                token = login_user(email, password)
-                if token:
-                    st.session_state.authenticated = True
-                    st.session_state.user_email = email
-                    st.sidebar.success("Successfully authenticated.")
-                else:
-                    st.sidebar.error("Authentication failed.")
-
-    # Main Application Logic
-    if st.session_state.authenticated:
-        if st.button("Iniciar"):
-            st.session_state.show_sections = True
-
-    if st.session_state.show_sections:
-        handle_file_upload(api_url)
-        handle_chat(api_url)
+    if not st.session_state.user:
+        show_sign_in()
+        return
+    show_documents()
+    if not auth_disabled():
+        with st.sidebar:
+            st.divider()
+            st.caption(f"Sesión: {st.session_state.user}")
+            if st.button("Cerrar sesión"):
+                st.session_state.clear()
+                st.rerun()
+    show_chat()
 
 
-if __name__ == "__main__":
-    main()
+main()

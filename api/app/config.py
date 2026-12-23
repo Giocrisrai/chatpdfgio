@@ -42,7 +42,9 @@ class Settings:
     chunk_overlap: int = 150
     top_k: int = 6
     max_context_chars: int = 9000
-    # Limits and CORS
+    # Access, limits and CORS. Without api_key the API is open: fine on localhost only.
+    api_key: str | None = None
+    max_files: int = 20
     max_upload_mb: int = 25
     max_query_chars: int = 2000
     cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:8501"])
@@ -85,6 +87,8 @@ class Settings:
             chunk_overlap=int(env.get("CHUNK_OVERLAP", defaults.chunk_overlap)),
             top_k=int(env.get("TOP_K", defaults.top_k)),
             max_context_chars=int(env.get("MAX_CONTEXT_CHARS", defaults.max_context_chars)),
+            api_key=env.get("API_KEY") or None,
+            max_files=int(env.get("MAX_FILES", defaults.max_files)),
             max_upload_mb=int(env.get("MAX_UPLOAD_MB", defaults.max_upload_mb)),
             max_query_chars=int(env.get("MAX_QUERY_CHARS", defaults.max_query_chars)),
             cors_origins=_split(env["CORS_ORIGINS"])

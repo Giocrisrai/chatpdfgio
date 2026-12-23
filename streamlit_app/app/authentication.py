@@ -1,108 +1,49 @@
-from dotenv import load_dotenv
-import os
-import json
+"""Sign-in against Firebase Authentication (email and password)."""
+
 import logging
+import os
+from typing import Optional
+
 import requests
-from firebase_admin import auth, credentials, initialize_app
-from typing import Optional, Dict, Any
-import streamlit as st
-import firebase_admin
 
-# Initialize logging
-logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-# Load environment variables
-load_dotenv()
+SIGN_IN_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 
 
-def get_token(email: str, password: str) -> Optional[str]:
+class AuthUnavailable(RuntimeError):
+    """Sign-in could not be attempted: missing configuration or no connection."""
+
+
+def auth_disabled() -> bool:
+    """Sign-in is skipped only when AUTH_DISABLED=true is set on purpose (local use)."""
+    return os.environ.get("AUTH_DISABLED", "").strip().lower() == "true"
+
+
+def sign_in(email: str, password: str, timeout: float = 15.0) -> Optional[str]:
+    """Return the verified email, or ``None`` when the credentials are rejected.
+
+    Raises ``AuthUnavailable`` when they could not be checked, so a failure is
+    never mistaken for a successful sign-in.
     """
-    Authenticate a user with Firebase and get an authentication token.
-
-    Parameters:
-        email (str): The email of the user.
-        password (str): The password of the user.
-
-    Returns:
-        Optional[str]: The authentication token if successful, None otherwise.
-    """
-    API_KEY = os.environ.get("FIREBASE_API_KEY")
-    if API_KEY is None:
-        logging.error("FIREBASE_API_KEY is not set in environment variables.")
+    api_key = os.environ.get("FIREBASE_API_KEY")
+    if not api_key:
+        raise AuthUnavailable("FIREBASE_API_KEY is not set")
+    if not email or not password:
         return None
-
-    url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={API_KEY}"
-    data = {
-        "email": email,
-        "password": password,
-        "returnSecureToken": True
-    }
-    r = requests.post(url, json=data)
-    if r.status_code == 200:
-        return r.json().get("idToken")
-    else:
-        logging.error(
-            f"Failed to get token. Status code: {r.status_code}, Reason: {r.reason}")
+    try:
+        response = requests.post(
+            SIGN_IN_URL,
+            params={"key": api_key},
+            json={"email": email, "password": password, "returnSecureToken": True},
+            timeout=timeout,
+        )
+    except requests.RequestException as error:
+        # The exception text carries the URL, and with it the key: log only its type.
+        raise AuthUnavailable(type(error).__name__) from None
+    if response.status_code == 400:
         return None
-
-
-def initialize_firebase() -> str:
-    """
-    Initialize Firebase using environmental credentials.
-    """
-    try:
-        firebase_admin.get_app()
-        logging.info("Firebase already initialized.")
-        return "Firebase already initialized."
-    except ValueError as e:
-        try:
-            cred_dict = {
-                "type": os.environ.get("FIREBASE_TYPE"),
-                "project_id": os.environ.get("FIREBASE_PROJECT_ID"),
-                "private_key_id": os.environ.get("FIREBASE_PRIVATE_KEY_ID"),
-                "private_key": os.environ.get("FIREBASE_PRIVATE_KEY").replace("\\n", "\n"),
-                "client_email": os.environ.get("FIREBASE_CLIENT_EMAIL"),
-                "client_id": os.environ.get("FIREBASE_CLIENT_ID"),
-                "auth_uri": os.environ.get("FIREBASE_AUTH_URI"),
-                "token_uri": os.environ.get("FIREBASE_TOKEN_URI"),
-                "auth_provider_x509_cert_url": os.environ.get("FIREBASE_AUTH_PROVIDER_X509_CERT_URL"),
-                "client_x509_cert_url": os.environ.get("FIREBASE_CLIENT_X509_CERT_URL")
-            }
-
-            cred = credentials.Certificate(cred_dict)
-            initialize_app(cred)
-            logging.info("Firebase initialized successfully.")
-            return "Firebase initialized successfully."
-        except Exception as e:
-            logging.error(f"Failed to initialize Firebase: {e}")
-            return "Failed to initialize Firebase. Check the logs for more details."
-
-
-def login_user(email: str, password: str) -> str:
-    """
-    Log in to Firebase and get the token.
-
-    Parameters:
-        email (str): The email of the user.
-        password (str): The password of the user.
-
-    Returns:
-        str: Authentication status message.
-    """
-    try:
-        initialize_status = initialize_firebase()
-        if "successfully" not in initialize_status.lower():
-            logging.warning(
-                f"Firebase initialization failed: {initialize_status}")
-            return "Firebase initialization failed."
-
-        token = get_token(email, password)
-        if token:
-            logging.info("User logged in successfully.")
-            return f"Successfully authenticated: {token}"
-        else:
-            logging.warning("User login failed.")
-            return "Authentication failed."
-    except Exception as e:
-        logging.error(f"An exception occurred during login: {e}")
-        return "An exception occurred during login."
+    if response.status_code != 200:
+        raise AuthUnavailable(f"HTTP {response.status_code}")
+    body = response.json()
+    return body.get("email") if body.get("idToken") else None

@@ -36,7 +36,7 @@ def build_service(settings: Settings) -> RagService:
     from openai import OpenAI
     from pinecone import Pinecone
 
-    openai_client = OpenAI(api_key=settings.openai_api_key)
+    openai_client = OpenAI(api_key=settings.openai_api_key, timeout=60.0)
     pinecone_client = Pinecone(api_key=settings.pinecone_api_key)
 
     def transcribe(filename: str, data: bytes) -> str:

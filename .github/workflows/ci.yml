@@ -28,14 +28,19 @@ jobs:
       - run: ruff format --check .
       - run: pytest tests -q
 
-  frontend-syntax:
+  frontend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: streamlit_app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m compileall -q streamlit_app
+      - run: pip install -r requirements-dev.txt
+      - run: pytest tests -q
+      - run: node --check ../demo/app.js
 
   docker:
     runs-on: ubuntu-latest

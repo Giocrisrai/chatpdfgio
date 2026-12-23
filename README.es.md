@@ -28,7 +28,7 @@ Luego, desde otra terminal:
 
 ```bash
 curl -X POST localhost:8000/multipleupload/ -F "files=@contrato.pdf"
-curl -X POST --get localhost:8000/chat/ --data-urlencode "query=¿Cuál es la multa por atraso?"
+curl localhost:8000/chat/ --json '{"query": "¿Cuál es la multa por atraso?"}'
 ```
 
 Exporta `OPENAI_API_KEY` y `PINECONE_API_KEY` antes de iniciar el servidor para pasar al backend en la nube (ver [Configuración](#configuración)).
@@ -41,7 +41,7 @@ docker compose up --build
 ```
 
 - API y documentación interactiva: http://localhost:8000/docs
-- Cliente Streamlit: http://localhost:8501 (el inicio de sesión necesita credenciales de Firebase)
+- Cliente Streamlit: http://localhost:8501 (el inicio de sesión necesita `FIREBASE_API_KEY`; `AUTH_DISABLED=true` lo omite para uso local)
 
 ---
 
@@ -66,6 +66,18 @@ pregunta ─► embedding ─► búsqueda por similitud ◄──────�
 
 Al modelo se le indica responder **solo** con los pasajes recuperados y tratarlos como datos: un texto dentro de un documento que parezca una instrucción no se obedece (inyección indirecta de prompts).
 
+## Seguridad
+
+Los documentos son datos no confiables y ninguna medida por sí sola frena la inyección de prompts, así que hay varias:
+
+- **Contexto delimitado**: los pasajes van entre etiquetas con un id aleatorio, para que un documento no pueda simular el fin del contexto.
+- **Sin texto oculto**: se eliminan los caracteres Unicode invisibles, que pueden llevar instrucciones que nadie ve al leer.
+- **Sin fuga por imágenes**: el cliente nunca muestra enlaces ni imágenes escritos por el modelo o por un documento.
+- **Archivos hostiles**: límites de tamaño, de tamaño descomprimido, de páginas y de cantidad de archivos.
+- **Acceso**: define `API_KEY` antes de exponer la API; los clientes la envían en `X-API-Key`. Docker publica los puertos solo en `127.0.0.1`.
+
+Todos los usuarios comparten un índice: quien inicia sesión puede consultar todos los documentos. No hay límite de peticiones; agrégalo en el proxy si publicas la aplicación.
+
 ## Dos backends
 
 | | `local` (por defecto sin claves) | `cloud` |
@@ -86,7 +98,7 @@ El backend local es léxico, no semántico, y no genera texto. Sirve para ejecut
 | `GET` | `/check-documents/` | Si hay algún documento indexado |
 | `POST` | `/upload/` | Ingestar un archivo |
 | `POST` | `/multipleupload/` | Ingestar varios; un resultado por archivo |
-| `POST` | `/chat/?query=…` | Responder una pregunta; devuelve `response` y `sources` |
+| `POST` | `/chat/` | Cuerpo `{"query": "…"}`. Responder una pregunta; devuelve `response` y `sources` |
 
 ## Configuración
 
@@ -95,7 +107,7 @@ Todo se define con variables de entorno; ver [`.env.example`](.env.example). Las
 ## Pruebas
 
 ```bash
-cd api && pytest tests -q        # 34 pruebas, menos de dos segundos
+cd api && pytest tests -q        # 42 pruebas, menos de dos segundos
 ```
 
 - El pipeline y la API HTTP se prueban de punta a punta con el backend local, con archivos PDF, DOCX y PPTX reales construidos en las propias pruebas.
@@ -103,7 +115,7 @@ cd api && pytest tests -q        # 34 pruebas, menos de dos segundos
 
 ## Estado
 
-La versión 2 es una reescritura de un proyecto de 2023: SDK actuales de OpenAI y Pinecone, sin efectos al importar, fuentes en cada respuesta, un backend que corre sin conexión, pruebas y CI. El cliente Streamlit conserva su inicio de sesión original con Firebase.
+La versión 2 es una reescritura de un proyecto de 2023: SDK actuales de OpenAI y Pinecone, sin efectos al importar, fuentes en cada respuesta, un backend que corre sin conexión, pruebas y CI. La versión 2.1 corrige el inicio de sesión del cliente Streamlit, que aceptaba cualquier contraseña, y refuerza la API.
 
 ## Autor
 
